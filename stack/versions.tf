@@ -18,8 +18,9 @@ provider "aws" {
 
   default_tags {
     tags = {
-      project = "orders"
-      env     = var.env
+      project     = "orders"
+      env         = var.env
+      cost_center = "payments"
     }
   }
 }
