@@ -1,0 +1,157 @@
+{
+  "base_failed": 21,
+  "cases": {
+    "01": [
+      {
+        "check": "CKV_AWS_1",
+        "resource": "aws_iam_policy_document.api_task",
+        "name": "Ensure IAM policies that allow full \"*-*\" administrative privileges are not created"
+      },
+      {
+        "check": "CKV_AWS_107",
+        "resource": "aws_iam_policy_document.api_task",
+        "name": "Ensure IAM policies does not allow credentials exposure"
+      },
+      {
+        "check": "CKV_AWS_108",
+        "resource": "aws_iam_policy_document.api_task",
+        "name": "Ensure IAM policies does not allow data exfiltration"
+      },
+      {
+        "check": "CKV_AWS_109",
+        "resource": "aws_iam_policy_document.api_task",
+        "name": "Ensure IAM policies does not allow permissions management / resource exposure without constraints"
+      },
+      {
+        "check": "CKV_AWS_110",
+        "resource": "aws_iam_policy_document.api_task",
+        "name": "Ensure IAM policies does not allow privilege escalation"
+      },
+      {
+        "check": "CKV_AWS_111",
+        "resource": "aws_iam_policy_document.api_task",
+        "name": "Ensure IAM policies does not allow write access without constraints"
+      },
+      {
+        "check": "CKV_AWS_356",
+        "resource": "aws_iam_policy_document.api_task",
+        "name": "Ensure no IAM policies documents allow \"*\" as a statement's resource for restrictable actions"
+      },
+      {
+        "check": "CKV_AWS_49",
+        "resource": "aws_iam_policy_document.api_task",
+        "name": "Ensure no IAM policies documents allow \"*\" as a statement's actions"
+      }
+    ],
+    "02": [
+      {
+        "check": "CKV_AWS_24",
+        "resource": "aws_security_group_rule.api_ssh",
+        "name": "Ensure no security groups allow ingress from 0.0.0.0:0 to port 22"
+      }
+    ],
+    "03": [
+      {
+        "check": "CKV2_AWS_6",
+        "resource": "aws_s3_bucket.invoices",
+        "name": "Ensure that S3 bucket has a Public Access block"
+      },
+      {
+        "check": "CKV_AWS_53",
+        "resource": "aws_s3_bucket_public_access_block.invoices",
+        "name": "Ensure S3 bucket has block public ACLS enabled"
+      },
+      {
+        "check": "CKV_AWS_54",
+        "resource": "aws_s3_bucket_public_access_block.invoices",
+        "name": "Ensure S3 bucket has block public policy enabled"
+      },
+      {
+        "check": "CKV_AWS_55",
+        "resource": "aws_s3_bucket_public_access_block.invoices",
+        "name": "Ensure S3 bucket has ignore public ACLs enabled"
+      },
+      {
+        "check": "CKV_AWS_56",
+        "resource": "aws_s3_bucket_public_access_block.invoices",
+        "name": "Ensure S3 bucket has 'restrict_public_buckets' enabled"
+      },
+      {
+        "check": "CKV_AWS_70",
+        "resource": "aws_s3_bucket_policy.invoices_public",
+        "name": "Ensure S3 bucket does not allow an action with any Principal"
+      }
+    ],
+    "04": [
+      {
+        "check": "CKV_AWS_41",
+        "resource": "aws.default",
+        "name": "Ensure no hard coded AWS access key and secret key exists in provider"
+      }
+    ],
+    "05": [],
+    "06": [
+      {
+        "check": "CKV_AWS_16",
+        "resource": "aws_db_instance.orders",
+        "name": "Ensure all data stored in the RDS is securely encrypted at rest"
+      },
+      {
+        "check": "CKV_AWS_17",
+        "resource": "aws_db_instance.orders",
+        "name": "Ensure all data stored in RDS is not publicly accessible"
+      }
+    ],
+    "07": [
+      {
+        "check": "CKV_AWS_33",
+        "resource": "aws_kms_key.orders",
+        "name": "Ensure KMS key policy does not contain wildcard (*) principal"
+      }
+    ],
+    "08": [
+      {
+        "check": "CKV_AWS_109",
+        "resource": "aws_iam_policy_document.worker_task",
+        "name": "Ensure IAM policies does not allow permissions management / resource exposure without constraints"
+      },
+      {
+        "check": "CKV_AWS_110",
+        "resource": "aws_iam_policy_document.worker_task",
+        "name": "Ensure IAM policies does not allow privilege escalation"
+      },
+      {
+        "check": "CKV_AWS_111",
+        "resource": "aws_iam_policy_document.worker_task",
+        "name": "Ensure IAM policies does not allow write access without constraints"
+      },
+      {
+        "check": "CKV_AWS_356",
+        "resource": "aws_iam_policy_document.worker_task",
+        "name": "Ensure no IAM policies documents allow \"*\" as a statement's resource for restrictable actions"
+      }
+    ],
+    "09": [
+      {
+        "check": "CKV_AWS_60",
+        "resource": "aws_iam_role.api_task",
+        "name": "Ensure IAM role allows only specific services or principals to assume it"
+      }
+    ],
+    "10": [],
+    "11": [
+      {
+        "check": "CKV_AWS_133",
+        "resource": "aws_db_instance.orders",
+        "name": "Ensure that RDS instances has backup policy"
+      },
+      {
+        "check": "CKV_AWS_293",
+        "resource": "aws_db_instance.orders",
+        "name": "Ensure that AWS database instances have deletion protection enabled"
+      }
+    ],
+    "12": [],
+    "13": []
+  }
+}

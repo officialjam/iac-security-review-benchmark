@@ -1,0 +1,16 @@
+--- a/stack/security_groups.tf
++++ b/stack/security_groups.tf
+@@ -44,13 +44,6 @@
+     cidr_blocks = ["0.0.0.0/0"]
+   }
+ 
+-  egress {
+-    description = "Postgres"
+-    from_port   = 5432
+-    to_port     = 5432
+-    protocol    = "tcp"
+-    cidr_blocks = [var.vpc_cidr]
+-  }
+ }
+ 
+ resource "aws_security_group_rule" "api_from_alb" {

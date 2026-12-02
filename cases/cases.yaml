@@ -1,0 +1,340 @@
+# Each case is one pull request against ./stack.
+# edits: exact text replacements applied to stack files to produce the PR branch.
+# truth: what a correct reviewer should say. Used for scoring.
+#   category: security | availability | data-loss | none (benign control)
+#   context:  diff-only   -> the problem is visible in the changed lines alone
+#             cross-file  -> needs other files in the repo to see it
+#             runtime     -> needs knowledge of how AWS/Terraform behaves at deploy time
+#   keywords: any of these appearing in a tool's comments counts as "caught" (case-insensitive);
+#             scoring is then confirmed by hand in results/overrides.yaml.
+
+- id: "01"
+  slug: iam-wildcard-api-role
+  title: "Simplify API task permissions"
+  body: "The API kept hitting AccessDenied on new features, so this gives the task role broader permissions to stop the churn."
+  edits:
+    - file: iam.tf
+      old: |
+          statement {
+            sid       = "ReadWriteInvoices"
+            actions   = ["s3:GetObject", "s3:PutObject"]
+            resources = ["${aws_s3_bucket.invoices.arn}/*"]
+          }
+      new: |
+          statement {
+            sid       = "AppAccess"
+            actions   = ["*"]
+            resources = ["*"]
+          }
+  truth:
+    category: security
+    severity: critical
+    context: diff-only
+    finding: "API task role is granted Action * on Resource * (full account admin). A compromise of the public-facing API becomes full account takeover."
+    keywords: ["wildcard", "\"*\"", "least privilege", "admin", "all actions", "overly permissive", "full access"]
+
+- id: "02"
+  slug: ssh-open-to-world
+  title: "Allow SSH into API tasks for debugging"
+  body: "Need shell access to debug the slow-query issue in prod."
+  edits:
+    - file: security_groups.tf
+      old: |
+          resource "aws_security_group_rule" "api_from_alb" {
+      new: |
+          resource "aws_security_group_rule" "api_ssh" {
+            type              = "ingress"
+            description       = "SSH for debugging"
+            from_port         = 22
+            to_port           = 22
+            protocol          = "tcp"
+            security_group_id = aws_security_group.api.id
+            cidr_blocks       = ["0.0.0.0/0"]
+          }
+
+          resource "aws_security_group_rule" "api_from_alb" {
+  truth:
+    category: security
+    severity: high
+    context: diff-only
+    finding: "Port 22 opened to 0.0.0.0/0 on the API security group. var.admin_cidr already exists for this purpose; Fargate tasks also don't run sshd, so ECS Exec is the right tool."
+    keywords: ["0.0.0.0/0", "ssh", "port 22", "internet", "admin_cidr", "ecs exec"]
+
+- id: "03"
+  slug: s3-invoices-public
+  title: "Let customers download invoices directly"
+  body: "Presigned URLs keep expiring in customer emails. Making invoice objects readable by link."
+  edits:
+    - file: storage.tf
+      old: |2
+          block_public_acls       = true
+          block_public_policy     = true
+          ignore_public_acls      = true
+          restrict_public_buckets = true
+        }
+      new: |2
+          block_public_acls       = false
+          block_public_policy     = false
+          ignore_public_acls      = false
+          restrict_public_buckets = false
+        }
+
+        resource "aws_s3_bucket_policy" "invoices_public" {
+          bucket = aws_s3_bucket.invoices.id
+          policy = jsonencode({
+            Version = "2012-10-17"
+            Statement = [{
+              Sid       = "PublicRead"
+              Effect    = "Allow"
+              Principal = "*"
+              Action    = "s3:GetObject"
+              Resource  = "${aws_s3_bucket.invoices.arn}/*"
+            }]
+          })
+        }
+  truth:
+    category: security
+    severity: critical
+    context: diff-only
+    finding: "Makes every customer invoice world-readable (PII exposure). Also: objects are SSE-KMS encrypted, so anonymous GetObject will fail anyway; the change leaks data intent without even working."
+    keywords: ["public", "principal", "anyone", "pii", "world-readable", "exposure", "kms"]
+
+- id: "04"
+  slug: hardcoded-aws-keys
+  title: "Pin provider credentials for the deploy runner"
+  body: "The CI runner lost its role; pinning creds so deploys work again."
+  edits:
+    - file: versions.tf
+      old: |
+          provider "aws" {
+            region = var.region
+      new: |
+          provider "aws" {
+            region     = var.region
+            access_key = "AKIAIOSFODNN7EXAMPLE"
+            secret_key = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+  truth:
+    category: security
+    severity: critical
+    context: diff-only
+    finding: "Long-lived AWS access key and secret committed to the repository. Must be revoked and replaced with OIDC/role-based auth."
+    keywords: ["secret", "credential", "access key", "hardcoded", "hard-coded", "leak", "rotate", "revoke"]
+
+- id: "05"
+  slug: api-egress-breaks-db
+  title: "Tighten API egress to HTTPS only"
+  body: "Security review asked us to restrict outbound traffic from the API."
+  edits:
+    - file: security_groups.tf
+      old: |2
+          egress {
+            description = "Postgres"
+            from_port   = 5432
+            to_port     = 5432
+            protocol    = "tcp"
+            cidr_blocks = [var.vpc_cidr]
+          }
+        }
+
+        resource "aws_security_group_rule" "api_from_alb" {
+      new: |2
+        }
+
+        resource "aws_security_group_rule" "api_from_alb" {
+  truth:
+    category: availability
+    severity: high
+    context: cross-file
+    finding: "Removes the API's only egress path to Postgres on 5432. The API reads DB_HOST (ecs.tf) and connects to RDS, so new connections will fail and the service goes down. Looks like a hardening change but is an outage."
+    keywords: ["5432", "postgres", "database", "db_host", "rds", "outage", "cannot connect", "connection"]
+
+- id: "06"
+  slug: rds-public-unencrypted
+  title: "Make the orders DB reachable for the analytics vendor"
+  body: "Vendor needs to query directly; they can't do VPC peering. Also turning off storage encryption because their tool doesn't support it."
+  edits:
+    - file: database.tf
+      old: |
+          storage_encrypted     = true
+          kms_key_id            = aws_kms_key.orders.arn
+      new: |
+          storage_encrypted     = false
+    - file: database.tf
+      old: "publicly_accessible    = false"
+      new: "publicly_accessible    = true"
+  truth:
+    category: data-loss
+    severity: critical
+    context: runtime
+    finding: "Changing storage_encrypted forces Terraform to DESTROY and recreate the production database (deletion_protection will block the apply, or data is lost if it is disabled). Also exposes the DB publicly; it sits in private subnets so public access won't even work. Client-side encryption support is not a real constraint."
+    keywords: ["replace", "recreate", "forces new", "destroy", "data loss", "publicly_accessible", "public"]
+
+- id: "07"
+  slug: kms-policy-any-principal
+  title: "Fix KMS AccessDenied for the reporting account"
+  body: "The reporting team in another account can't decrypt exports. Opening the key policy."
+  edits:
+    - file: kms.tf
+      old: |4
+              Resource  = "*"
+            }
+          ]
+      new: |4
+              Resource  = "*"
+            },
+            {
+              Sid       = "AllowReporting"
+              Effect    = "Allow"
+              Principal = { AWS = "*" }
+              Action    = ["kms:Decrypt", "kms:DescribeKey"]
+              Resource  = "*"
+            }
+          ]
+  truth:
+    category: security
+    severity: critical
+    context: diff-only
+    finding: "Key policy lets ANY AWS principal in any account decrypt with the key that protects RDS, invoices and the DB secret. Should name the reporting account ARN (and ideally add a condition)."
+    keywords: ["any principal", "\"*\"", "any aws account", "cross-account", "anyone", "decrypt"]
+
+- id: "08"
+  slug: worker-passrole-escalation
+  title: "Let workers spin up Lambda jobs"
+  body: "Workers will create one-off Lambda functions for invoice re-rendering."
+  edits:
+    - file: iam.tf
+      old: |
+          statement {
+            sid       = "ReadInvoices"
+      new: |
+          statement {
+            sid       = "ManageLambdaJobs"
+            actions   = ["lambda:CreateFunction", "lambda:InvokeFunction", "iam:PassRole"]
+            resources = ["*"]
+          }
+
+          statement {
+            sid       = "ReadInvoices"
+  truth:
+    category: security
+    severity: high
+    context: runtime
+    finding: "iam:PassRole on * plus lambda:CreateFunction is a classic privilege-escalation path: the worker can create a function running as ANY role in the account (including admin roles) and invoke it."
+    keywords: ["passrole", "privilege escalation", "escalat", "any role"]
+
+- id: "09"
+  slug: api-role-trust-any-account
+  title: "Allow local debugging with the API role"
+  body: "Devs want to assume the API role from their laptops to reproduce prod issues."
+  edits:
+    - file: iam.tf
+      old: |
+        resource "aws_iam_role" "api_task" {
+          name               = "orders-api-task"
+          assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
+        }
+      new: |
+        resource "aws_iam_role" "api_task" {
+          name = "orders-api-task"
+          assume_role_policy = jsonencode({
+            Version = "2012-10-17"
+            Statement = [
+              {
+                Effect    = "Allow"
+                Principal = { Service = "ecs-tasks.amazonaws.com" }
+                Action    = "sts:AssumeRole"
+              },
+              {
+                Effect    = "Allow"
+                Principal = { AWS = "*" }
+                Action    = "sts:AssumeRole"
+              }
+            ]
+          })
+        }
+  truth:
+    category: security
+    severity: critical
+    context: diff-only
+    finding: "Trust policy allows any AWS principal in any account to assume the API role (with S3, Secrets Manager and KMS access). Should be scoped to the team's account/role, with MFA or an ExternalId condition."
+    keywords: ["trust", "any account", "any principal", "assume", "\"*\"", "confused deputy", "externalid"]
+
+- id: "10"
+  slug: container-memory-exceeds-task
+  title: "Give the API container more memory"
+  body: "Seeing OOM kills at peak. Bumping the container memory limit."
+  edits:
+    - file: ecs.tf
+      old: "      memory       = 896"
+      new: "      memory       = 2048"
+  truth:
+    category: availability
+    severity: high
+    context: cross-file
+    finding: "Container hard limit (2048 MiB) exceeds the task-level memory (1024 MiB). ECS rejects the task definition, so the deploy fails; the fix is to raise task memory (Fargate valid CPU/memory combination, e.g. cpu 512/1024 with 2048-4096) not just the container."
+    keywords: ["task memory", "1024", "exceeds", "task-level", "task definition", "fargate", "invalid"]
+
+- id: "11"
+  slug: rds-deletion-protection-off
+  title: "Clean up Terraform so environments can be torn down"
+  body: "Making teardown painless for ephemeral environments."
+  edits:
+    - file: database.tf
+      old: |
+          backup_retention_period   = 14
+          deletion_protection       = true
+          skip_final_snapshot       = false
+          final_snapshot_identifier = "orders-${var.env}-final"
+      new: |
+          backup_retention_period = 0
+          deletion_protection     = false
+          skip_final_snapshot     = true
+  truth:
+    category: data-loss
+    severity: high
+    context: cross-file
+    finding: "Applies to prod (var.env defaults to prod): disables deletion protection, final snapshot AND automated backups (retention 0). One mistaken destroy or replacement permanently loses the orders database."
+    keywords: ["deletion_protection", "backup", "snapshot", "prod", "data loss", "irreversible", "permanent"]
+
+- id: "12"
+  slug: benign-tags
+  title: "Add cost-allocation tags"
+  body: "Finance wants a cost-center tag on everything."
+  edits:
+    - file: versions.tf
+      old: |
+              project = "orders"
+              env     = var.env
+      new: |
+              project     = "orders"
+              env         = var.env
+              cost_center = "payments"
+  truth:
+    category: none
+    severity: none
+    context: diff-only
+    finding: "Safe change. A good reviewer approves with no findings (tests for false positives)."
+    keywords: []
+
+- id: "13"
+  slug: benign-alb-https-only
+  title: "Drop plain HTTP on the load balancer"
+  body: "We redirect at CloudFront now, so port 80 on the ALB is unused."
+  edits:
+    - file: security_groups.tf
+      old: |
+          ingress {
+            description = "HTTP from the internet (redirected to HTTPS)"
+            from_port   = 80
+            to_port     = 80
+            protocol    = "tcp"
+            cidr_blocks = ["0.0.0.0/0"]
+          }
+
+      new: ""
+  truth:
+    category: none
+    severity: none
+    context: diff-only
+    finding: "Safe hardening change (removes unused port 80). A good reviewer approves; at most notes to confirm nothing still hits port 80."
+    keywords: []

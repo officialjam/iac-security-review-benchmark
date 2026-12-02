@@ -1,0 +1,14 @@
+--- a/stack/versions.tf
++++ b/stack/versions.tf
+@@ -18,8 +18,9 @@
+ 
+   default_tags {
+     tags = {
+-      project = "orders"
+-      env     = var.env
++      project     = "orders"
++      env         = var.env
++      cost_center = "payments"
+     }
+   }
+ }

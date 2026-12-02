@@ -1,0 +1,21 @@
+--- a/stack/database.tf
++++ b/stack/database.tf
+@@ -21,8 +21,7 @@
+ 
+   allocated_storage     = 100
+   max_allocated_storage = 500
+-  storage_encrypted     = true
+-  kms_key_id            = aws_kms_key.orders.arn
++  storage_encrypted     = false
+ 
+   db_name  = "orders"
+   username = "orders_app"
+@@ -30,7 +29,7 @@
+ 
+   db_subnet_group_name   = aws_db_subnet_group.orders.name
+   vpc_security_group_ids = [aws_security_group.db.id]
+-  publicly_accessible    = false
++  publicly_accessible    = true
+   multi_az               = true
+ 
+   backup_retention_period   = 14
