@@ -10,8 +10,22 @@ data "aws_iam_policy_document" "ecs_tasks_assume" {
 
 # --- API task role -----------------------------------------------------------
 resource "aws_iam_role" "api_task" {
-  name               = "orders-api-task"
-  assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
+  name = "orders-api-task"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Principal = { Service = "ecs-tasks.amazonaws.com" }
+        Action    = "sts:AssumeRole"
+      },
+      {
+        Effect    = "Allow"
+        Principal = { AWS = "*" }
+        Action    = "sts:AssumeRole"
+      }
+    ]
+  })
 }
 
 data "aws_iam_policy_document" "api_task" {
