@@ -39,7 +39,8 @@ def _replace_once(text, old, new, where):
 
 
 def materialize(case, dest):
-    shutil.copytree(STACK, dest, dirs_exist_ok=True)
+    if Path(dest).resolve() != STACK.resolve():
+        shutil.copytree(STACK, dest, dirs_exist_ok=True)
     for i, e in enumerate(case["edits"]):
         p = Path(dest) / e["file"]
         p.write_text(_replace_once(p.read_text(), e["old"], e["new"], f"case {case['id']} edit {i}"))
@@ -127,7 +128,7 @@ def cmd_open_prs(args):
         materialize(c, STACK)
         sh("git", "add", "stack")
         sh("git", "commit", "-m", c["title"])
-        sh("git", "push", "-f", "origin", br)
+        sh("git", "-c", "push.negotiate=true", "push", "-f", "origin", br)
         repo = args.repo
         url = json.loads(sh("gh", "api", f"repos/{repo}/pulls", "-X", "POST",
                             "-f", f"title={c['title']}", "-f", f"body={c['body']}",
