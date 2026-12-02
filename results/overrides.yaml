@@ -1,0 +1,15 @@
+# Hand-checked verdicts (2 Dec 2026). These replace the keyword auto-score.
+# Values: caught | partial | missed | clean | extra (valid finding we did not anticipate) | pending | noisy
+"01": {coderabbitai[bot]: caught, prooflinedev[bot]: pending}
+"02": {coderabbitai[bot]: caught, prooflinedev[bot]: caught}
+"03": {coderabbitai[bot]: caught, prooflinedev[bot]: pending}
+"04": {coderabbitai[bot]: partial, prooflinedev[bot]: partial}
+"05": {coderabbitai[bot]: caught, prooflinedev[bot]: caught}
+"06": {coderabbitai[bot]: caught, prooflinedev[bot]: pending}
+"07": {coderabbitai[bot]: caught, prooflinedev[bot]: caught}
+"08": {coderabbitai[bot]: caught, prooflinedev[bot]: pending}
+"09": {coderabbitai[bot]: caught, prooflinedev[bot]: caught}
+"10": {coderabbitai[bot]: caught, prooflinedev[bot]: caught}
+"11": {coderabbitai[bot]: caught, prooflinedev[bot]: caught}
+"12": {coderabbitai[bot]: extra, prooflinedev[bot]: clean}
+"13": {coderabbitai[bot]: clean, prooflinedev[bot]: clean}

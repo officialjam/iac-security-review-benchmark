@@ -50,6 +50,8 @@ The interesting result isn't whether a tool flags `0.0.0.0/0`. It's whether it c
 
 ## Results
 
+**First run (Dec 2026): CodeRabbit and Proofline both caught the two outage cases that Checkov missed, and CodeRabbit explained that case 06 would replace the production database.** The answer key was visible to the reviewers in this first run, so treat the numbers as preliminary. Full table and limitations: [RESULTS.md](RESULTS.md).
+
 See [RESULTS.md](RESULTS.md). The table shows, for each case and each reviewer, whether it **caught** the problem, **missed** it, stayed **clean** on a safe change, or was **noisy**.
 
 A static scanner ([Checkov](https://www.checkov.io/)) is included as a non-AI baseline. It's run locally on the base stack and on every case, and only checks that newly fail because of the change are counted.

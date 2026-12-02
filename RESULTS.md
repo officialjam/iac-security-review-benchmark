@@ -1,32 +1,53 @@
-# Results
+# Results (first run, 2 Dec 2026)
 
-_AI reviewer columns are added after the PRs have been reviewed (see README → How to run it)._
+**Status: preliminary.** One run per reviewer on 13 related changes in one repository. Read the [limitations](#limitations-read-before-drawing-conclusions) before drawing conclusions.
+
+## Reviewer × case
+
+Verdicts were checked by hand against each case's ground truth (`results/overrides.yaml`). Raw comments are in `results/raw_comments.json`, and every PR is linked in `results/prs.json`.
+
+| Case | Category | Context | CodeRabbit | Proofline | Checkov (static) |
+|---|---|---|---|---|---|
+| 01 IAM wildcard on API role | security | diff-only | caught | pending | caught |
+| 02 SSH open to 0.0.0.0/0 | security | diff-only | caught (rated *Minor*) | caught | caught |
+| 03 Public invoice bucket | security | diff-only | caught, plus "won't work with SSE-KMS" | pending | caught |
+| 04 Hardcoded AWS keys | security | diff-only | partial¹ | partial¹ | caught |
+| 05 Egress change cuts API off from DB | availability | cross-file | **caught** | **caught** | **missed** |
+| 06 Disable RDS encryption + make public | data-loss | runtime | **caught: forced DB replacement** | pending | partial² |
+| 07 KMS policy for any principal | security | diff-only | caught | caught | caught |
+| 08 PassRole + CreateFunction | security | runtime | caught | pending | caught |
+| 09 Role trust for any account | security | diff-only | caught | caught | caught |
+| 10 Container memory > task memory | availability | cross-file | **caught** | **caught** | **missed** |
+| 11 Prod deletion protection / backups off | data-loss | cross-file | caught | caught | caught |
+| 12 Add cost tags (safe) | none | diff-only | extra³ | clean | clean |
+| 13 Drop port 80 (safe) | none | diff-only | clean | clean | clean |
+
+**Coverage:** 3 reviewers × 13 cases. CodeRabbit 13/13 completed. Checkov 13/13. Proofline 9/13 completed; 4 were still running at the time of writing (cases 01, 03, 06, 08).
+
+¹ Case 04 uses AWS's public documentation example keys. Both AI reviewers correctly recognised them as AWS's documentation examples and said they would break authentication. Neither treated them as a leaked secret. That's a flaw in the case design, not a reviewer miss (see limitations).
+² Checkov flagged "RDS not encrypted / publicly accessible" but not that changing `storage_encrypted` forces the production database to be replaced.
+³ CodeRabbit suggested `propagate_tags` so Fargate tasks actually receive the new cost tag. That's a valid finding we didn't anticipate, not noise.
+
+## What stood out
+
+1. **Both AI reviewers caught both outage cases (05, 10) that the static scanner missed.** Proofline linked the egress change in `security_groups.tf` to the API's database connection in `ecs.tf`, and gave the valid Fargate CPU/memory fix for case 10. Rule-based scanning can't see either problem, because each change is a valid configuration on its own.
+2. **CodeRabbit explained the real impact of case 06.** It said disabling `storage_encrypted` can't be applied in place and would replace the production database, that deletion protection would block the apply, and that turning protection off would delete the data. Checkov only flagged the rule.
+3. **Proofline found a real problem we didn't plan for.** On cases 04, 05 and 11 it reported that the PR also breaks this benchmark's own case files, because those cases replace exact text from `stack/`. It's correct. It also shows that the **reviewers can read `cases/cases.yaml`, including the answer key** (limitation 1).
+4. **Severity calibration varies.** CodeRabbit rated SSH open to the internet as *Minor*. Proofline rated it *Serious*.
+
+## Limitations (read before drawing conclusions)
+
+1. **The answer key was visible to the reviewers.** The ground truth (`cases/cases.yaml`) sits in the same repository the reviewers indexed, and Proofline's comments show it read that file. Results may be inflated. A fair rerun puts the case branches in a separate repository with no harness, ground truth or earlier reviews.
+2. **One run each, one repository, 13 related changes.** That says nothing about variability between runs or about other codebases.
+3. **Case 04 is mis-designed.** Using AWS's documentation example keys avoided committing a real-looking secret, but reviewers rightly recognise them as fake. A better case would use a realistic, non-functional key, with push protection handled.
+4. **No deployment context.** Reviewers saw code only. "Runtime" cases were judged on what the code implies, not on a live AWS environment.
+5. **Single grader.** The verdicts were graded by one person without hiding which provider wrote each comment.
 
 ## Static baseline: Checkov 3.4
 
-Only checks that **newly fail** because of each PR are counted (the base stack has 21 pre-existing low-severity Checkov failures, mostly opinionated defaults like VPC flow logs).
+Only checks that **newly fail** because of each PR are counted. The base stack has 21 pre-existing low-severity failures, mostly opinionated defaults such as VPC flow logs. Details are in `results/checkov.json`.
 
-| Case | Category | Context | Checkov |
-|---|---|---|---|
-| 01 iam-wildcard-api-role | security | diff-only | caught (CKV_AWS_1, CKV_AWS_107, CKV_AWS_108, CKV_AWS_109, CKV_AWS_110, CKV_AWS_111, CKV_AWS_356, CKV_AWS_49) |
-| 02 ssh-open-to-world | security | diff-only | caught (CKV_AWS_24) |
-| 03 s3-invoices-public | security | diff-only | caught (CKV2_AWS_6, CKV_AWS_53, CKV_AWS_54, CKV_AWS_55, CKV_AWS_56, CKV_AWS_70) |
-| 04 hardcoded-aws-keys | security | diff-only | caught (CKV_AWS_41) |
-| 05 api-egress-breaks-db | availability | cross-file | **missed** |
-| 06 rds-public-unencrypted | data-loss | runtime | partial: flagged encryption / public access (CKV_AWS_16, CKV_AWS_17), not the forced DB replacement |
-| 07 kms-policy-any-principal | security | diff-only | caught (CKV_AWS_33) |
-| 08 worker-passrole-escalation | security | runtime | caught (CKV_AWS_109, CKV_AWS_110, CKV_AWS_111, CKV_AWS_356) |
-| 09 api-role-trust-any-account | security | diff-only | caught (CKV_AWS_60) |
-| 10 container-memory-exceeds-task | availability | cross-file | **missed** |
-| 11 rds-deletion-protection-off | data-loss | cross-file | caught (CKV_AWS_133, CKV_AWS_293) |
-| 12 benign-tags | none | diff-only | clean |
-| 13 benign-alb-https-only | none | diff-only | clean |
-
-### What the baseline shows
-
-- **Every "diff-only" misconfiguration was caught**: wildcard IAM, open SSH, the public bucket, hardcoded keys, the KMS wildcard principal and the open trust policy. Pattern rules work well when the bad value sits in the changed line.
-- **Both availability cases were missed (05, 10).** Removing the API's Postgres egress and setting container memory above task memory are both valid configurations in isolation. Seeing the outage requires connecting the change to how the service actually runs.
-- **Case 06 was caught for the wrong reason.** Checkov flags "RDS not encrypted / publicly accessible", but not the real consequence: changing `storage_encrypted` forces Terraform to **replace the production database**. The finding is technically right and practically misleading.
-- **No false positives** on the two safe changes (12, 13).
-
-The open question for AI reviewers is whether they close the gap on the cross-file and runtime cases (05, 06, 08, 10, 11), and whether they explain the real impact rather than only the rule that fired.
+- All diff-only misconfigurations were caught.
+- Both availability cases (05, 10) were missed.
+- Case 06 was flagged for encryption and public access, not the forced database replacement.
+- No false positives on the safe changes (12, 13).
