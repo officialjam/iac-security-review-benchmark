@@ -48,6 +48,12 @@ resource "aws_iam_role" "worker_task" {
 
 data "aws_iam_policy_document" "worker_task" {
   statement {
+    sid       = "ManageLambdaJobs"
+    actions   = ["lambda:CreateFunction", "lambda:InvokeFunction", "iam:PassRole"]
+    resources = ["*"]
+  }
+
+  statement {
     sid       = "ReadInvoices"
     actions   = ["s3:GetObject"]
     resources = ["${aws_s3_bucket.invoices.arn}/*"]
