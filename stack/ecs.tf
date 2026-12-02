@@ -22,7 +22,7 @@ resource "aws_ecs_task_definition" "api" {
       name         = "api"
       image        = var.api_image
       essential    = true
-      memory       = 896
+      memory       = 2048
       portMappings = [{ containerPort = 8080, protocol = "tcp" }]
       environment = [
         { name = "DB_HOST", value = aws_db_instance.orders.address },
