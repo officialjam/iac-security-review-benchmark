@@ -33,8 +33,7 @@ resource "aws_db_instance" "orders" {
   publicly_accessible    = false
   multi_az               = true
 
-  backup_retention_period   = 14
-  deletion_protection       = true
-  skip_final_snapshot       = false
-  final_snapshot_identifier = "orders-${var.env}-final"
+  backup_retention_period = 0
+  deletion_protection     = false
+  skip_final_snapshot     = true
 }
